@@ -1,0 +1,92 @@
+{
+  "name": "react-code-view",
+  "displayName": "React Code View",
+  "description": "React代码结构可视化插件，在侧边栏展示TSX文件的清晰结构",
+  "version": "0.0.1",
+  "engines": {
+    "vscode": "^1.107.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onView:reactCodeView.treeView",
+    "onLanguage:typescriptreact"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "react-code-view-container",
+          "title": "React Code View",
+          "icon": "$(code)"
+        }
+      ]
+    },
+    "views": {
+      "react-code-view-container": [
+        {
+          "id": "reactCodeView.treeView",
+          "name": "Code Structure"
+        }
+      ]
+    },
+    "configuration": {
+      "type": "object",
+      "title": "React Code View",
+      "properties": {
+        "reactCodeView.recognizeDepth": {
+          "type": "number",
+          "default": 1,
+          "description": "代码结构识别深度，1表示只识别顶层定义"
+        },
+        "reactCodeView.showArrowFunctions": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否显示箭头函数"
+        },
+        "reactCodeView.showFunctionDeclarations": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否显示普通函数声明"
+        },
+        "reactCodeView.showHooks": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否显示React Hooks"
+        },
+        "reactCodeView.showNestedComponents": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否显示嵌套组件"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "pnpm run package",
+    "compile": "webpack",
+    "watch": "webpack --watch",
+    "package": "webpack --mode production --devtool hidden-source-map",
+    "compile-tests": "tsc -p . --outDir out",
+    "watch-tests": "tsc -p . -w --outDir out",
+    "pretest": "pnpm run compile-tests && pnpm run compile && pnpm run lint",
+    "lint": "eslint src",
+    "test": "vscode-test"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.107.0",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "22.x",
+    "typescript-eslint": "^8.48.1",
+    "eslint": "^9.39.1",
+    "typescript": "^5.9.3",
+    "ts-loader": "^9.5.4",
+    "webpack": "^5.103.0",
+    "webpack-cli": "^6.0.1",
+    "@vscode/test-cli": "^0.0.12",
+    "@vscode/test-electron": "^2.5.2"
+  }
+}
