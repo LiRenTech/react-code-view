@@ -51,20 +51,36 @@ class CodeParser {
 		const lines = text.split('\n');
 
 		// 正则表达式模式
-		const patterns = {
-			arrowFunction: /const\s+([\w$]+)\s*=\s*(async\s+)?\(.*?\)\s*=>\s*{/, // 箭头函数
-			functionDeclaration: /function\s+([\w$]+)\s*\(.*?\)\s*{/, // 普通函数
-			hook: /use[A-Z]\w+\s*\(/, // React Hooks
-			nestedComponent: /const\s+([\w$]+)\s*=\s*\(.*?\)\s*=>\s*</ // 嵌套组件
-		};
+			const patterns = {
+				// 函数模式
+				asyncArrowFunction: /const\s+([\w$]+)\s*=\s*async\s*\(.*?\)\s*=>\s*{/, // 异步箭头函数
+				arrowFunction: /const\s+([\w$]+)\s*=\s*(?!async\s*)\(.*?\)\s*=>\s*{/, // 普通箭头函数
+				asyncFunctionDeclaration: /async\s+function\s+([\w$]+)\s*\(.*?\)\s*{/, // 异步普通函数
+				functionDeclaration: /function\s+([\w$]+)\s*\(.*?\)\s*{/, // 普通函数
+				
+				// Hook模式
+				useState: /const\s+\[(\w+)\s*,.*?\]\s*=\s*useState\(/, // useState Hook
+				useCallback: /const\s+(\w+)\s*=\s*useCallback\(/, // useCallback Hook
+				useMemo: /const\s+(\w+)\s*=\s*useMemo\(/, // useMemo Hook
+				useRef: /const\s+(\w+)\s*=\s*useRef\(/, // useRef Hook
+				useEffect: /useEffect\s*\(\s*\([^)]*\)\s*,\s*\[([^\]]*)\]\s*\)/, // useEffect Hook with dependency array
+				useEffectNoDep: /useEffect\s*\(\s*\([^)]*\)\s*\)\s*\)/, // useEffect Hook without dependency array
+				// 解构赋值Hook
+				hookDestructure: /const\s+\{([^}]+)\}\s*=\s*use([A-Z]\w+)\s*\(/, // 解构赋值形式的Hook调用
+				otherHook: /use([A-Z]\w+)\s*\(/, // 其他Hooks
+				
+				// 嵌套组件
+				nestedComponent: /const\s+([\w$]+)\s*=\s*\(.*?\)\s*=>\s*</ // 嵌套组件
+			};
 
 		lines.forEach((line, lineNumber) => {
-			// 检查箭头函数
-			if (this.config.showArrowFunctions) {
-				const arrowMatch = line.match(patterns.arrowFunction);
-				if (arrowMatch) {
+			// 检查函数类型
+			if (this.config.showArrowFunctions || this.config.showFunctionDeclarations) {
+				// 异步箭头函数
+				let match = line.match(patterns.asyncArrowFunction);
+				if (match && this.config.showArrowFunctions) {
 					const node = new CodeNode(
-						`⏩ ${arrowMatch[1]}`,
+						`⚡ ${match[1]}`,
 						vscode.TreeItemCollapsibleState.None,
 						{
 							command: 'react-code-view.gotoLine',
@@ -73,15 +89,14 @@ class CodeParser {
 						}
 					);
 					nodes.push(node);
+					return;
 				}
-			}
 
-			// 检查普通函数
-			if (this.config.showFunctionDeclarations) {
-				const funcMatch = line.match(patterns.functionDeclaration);
-				if (funcMatch) {
+				// 普通箭头函数
+				match = line.match(patterns.arrowFunction);
+				if (match && this.config.showArrowFunctions) {
 					const node = new CodeNode(
-						`🔧 ${funcMatch[1]}`,
+						`⏩ ${match[1]}`,
 						vscode.TreeItemCollapsibleState.None,
 						{
 							command: 'react-code-view.gotoLine',
@@ -90,17 +105,166 @@ class CodeParser {
 						}
 					);
 					nodes.push(node);
+					return;
+				}
+
+				// 异步普通函数
+				match = line.match(patterns.asyncFunctionDeclaration);
+				if (match && this.config.showFunctionDeclarations) {
+					const node = new CodeNode(
+						`🔄 ${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
+				}
+
+				// 普通函数
+				match = line.match(patterns.functionDeclaration);
+				if (match && this.config.showFunctionDeclarations) {
+					const node = new CodeNode(
+						`🔧 ${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
 				}
 			}
 
 			// 检查React Hooks
 			if (this.config.showHooks) {
-				if (patterns.hook.test(line)) {
-					// 提取Hook名称
-					const hookMatch = line.match(/(use[A-Z]\w+)\s*\(/);
-					if (hookMatch) {
+				// 解构赋值Hook
+				let match = line.match(patterns.hookDestructure);
+				if (match) {
+					const hookName = match[2];
+					const destructuredVars = match[1].split(',').map(varName => varName.trim());
+					destructuredVars.forEach(varName => {
+						// 移除可能的别名赋值
+						const cleanVarName = varName.split(':')[0].trim();
 						const node = new CodeNode(
-							`🪝 ${hookMatch[1]}`,
+							`🪝 use${hookName}: ${cleanVarName}`,
+							vscode.TreeItemCollapsibleState.None,
+							{
+								command: 'react-code-view.gotoLine',
+								title: 'Go to Line',
+								arguments: [lineNumber + 1]
+							}
+						);
+						nodes.push(node);
+					});
+					return;
+				}
+
+				// useState Hook
+				match = line.match(patterns.useState);
+				if (match) {
+					const node = new CodeNode(
+						`🪝 useState: ${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
+				}
+
+				// useCallback Hook
+				match = line.match(patterns.useCallback);
+				if (match) {
+					const node = new CodeNode(
+						`🪝 useCallback: ${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
+				}
+
+				// useMemo Hook
+				match = line.match(patterns.useMemo);
+				if (match) {
+					const node = new CodeNode(
+						`🪝 useMemo: ${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
+				}
+
+				// useRef Hook
+				match = line.match(patterns.useRef);
+				if (match) {
+					const node = new CodeNode(
+						`� useRef: ${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
+				}
+
+				// useEffect Hook with dependency array
+				match = line.match(patterns.useEffect);
+				if (match) {
+					const deps = match[1].trim() || '';
+					const node = new CodeNode(
+						`♻️ useEffect: [${deps}]`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
+				}
+
+				// 修复后的useEffect正则表达式，匹配更广泛的useEffect模式
+				const useEffectRegex = /useEffect\s*\(\s*(?:\([^)]*\)|[^,]+)\s*(?:,\s*\[([^\]]*)\])?\s*\)/;
+				match = line.match(useEffectRegex);
+				if (match) {
+					if (match[1] !== undefined) {
+						const deps = match[1].trim() || '';
+						const node = new CodeNode(
+							`♻️ useEffect: [${deps}]`,
+							vscode.TreeItemCollapsibleState.None,
+							{
+								command: 'react-code-view.gotoLine',
+								title: 'Go to Line',
+								arguments: [lineNumber + 1]
+							}
+						);
+						nodes.push(node);
+					} else {
+						const node = new CodeNode(
+							`♻️ useEffect`,
 							vscode.TreeItemCollapsibleState.None,
 							{
 								command: 'react-code-view.gotoLine',
@@ -110,25 +274,40 @@ class CodeParser {
 						);
 						nodes.push(node);
 					}
+					return;
+				}
+
+				// 其他Hooks
+				match = line.match(patterns.otherHook);
+				if (match) {
+					const node = new CodeNode(
+						`🪝 use${match[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
+					return;
 				}
 			}
 
 			// 检查嵌套组件
 			if (this.config.showNestedComponents) {
-				if (patterns.nestedComponent.test(line)) {
-					const componentMatch = line.match(/const\s+([\w$]+)\s*=\s*\(.*?\)\s*=>\s*</);
-					if (componentMatch) {
-						const node = new CodeNode(
-							`🧩 ${componentMatch[1]}`,
-							vscode.TreeItemCollapsibleState.None,
-							{
-								command: 'react-code-view.gotoLine',
-								title: 'Go to Line',
-								arguments: [lineNumber + 1]
-							}
-						);
-						nodes.push(node);
-					}
+				const componentMatch = line.match(patterns.nestedComponent);
+				if (componentMatch) {
+					const node = new CodeNode(
+						`🧩 ${componentMatch[1]}`,
+						vscode.TreeItemCollapsibleState.None,
+						{
+							command: 'react-code-view.gotoLine',
+							title: 'Go to Line',
+							arguments: [lineNumber + 1]
+						}
+					);
+					nodes.push(node);
 				}
 			}
 		});
@@ -197,6 +376,30 @@ class CodeTreeDataProvider implements vscode.TreeDataProvider<CodeNode> {
 	}
 }
 
+// 实现跳转后的闪烁提示效果
+function flashLine(lineNumber: number) {
+	const activeEditor = vscode.window.activeTextEditor;
+	if (!activeEditor) return;
+
+	const startPos = new vscode.Position(lineNumber - 1, 0);
+	const endPos = new vscode.Position(lineNumber - 1, activeEditor.document.lineAt(lineNumber - 1).text.length);
+	const range = new vscode.Range(startPos, endPos);
+
+	// 创建装饰类型
+	const flashDecoration = vscode.window.createTextEditorDecorationType({
+		backgroundColor: 'rgba(255, 255, 0, 0.5)',
+		isWholeLine: true
+	});
+
+	// 应用装饰
+	activeEditor.setDecorations(flashDecoration, [range]);
+
+	// 1秒后移除装饰
+	setTimeout(() => {
+		flashDecoration.dispose();
+	}, 200);
+}
+
 // 扩展激活函数
 export function activate(context: vscode.ExtensionContext) {
 	// 创建树状视图提供者
@@ -213,6 +416,9 @@ export function activate(context: vscode.ExtensionContext) {
 			const range = new vscode.Range(position, position);
 			activeEditor.revealRange(range, vscode.TextEditorRevealType.AtTop);
 			activeEditor.selection = new vscode.Selection(position, position);
+			
+			// 添加闪烁提示
+			flashLine(lineNumber);
 		}
 	});
 

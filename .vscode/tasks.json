@@ -6,7 +6,16 @@
 		{
 			"type": "npm",
 			"script": "watch",
-			"problemMatcher": "$ts-webpack-watch",
+			"problemMatcher": [
+				{
+					"base": "$ts-webpack-watch",
+					"background": {
+						"activeOnStart": true,
+						"beginsPattern": "[webpack-cli] Compiler starting...",
+						"endsPattern": "webpack .* compiled successfully"
+					}
+				}
+			],
 			"isBackground": true,
 			"presentation": {
 				"reveal": "never",
